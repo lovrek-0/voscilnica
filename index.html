@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vesel božič — voščilnica</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,520;9..144,640&family=Outfit:wght@340;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #f6f1e7;
+      --muted: rgba(246, 241, 231, 0.78);
+      --dim: rgba(246, 241, 231, 0.55);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #07131f;
+      color: var(--ink);
+      font-family: Outfit, "Segoe UI", sans-serif;
+    }
+
+    canvas { display: block; touch-action: none; }
+
+    #vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 70% 42%, transparent 30%, rgba(5, 12, 20, 0.28) 78%, rgba(5, 12, 20, 0.55) 100%);
+    }
+
+    #copy {
+      position: fixed;
+      top: 0;
+      left: 0;
+      max-width: min(34rem, 92vw);
+      padding: clamp(1.4rem, 5vh, 3.4rem) clamp(1.2rem, 5vw, 3.6rem);
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+
+    #copy.swap {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .kicker {
+      margin: 0 0 0.7rem;
+      font-size: 0.74rem;
+      font-weight: 500;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    h1 {
+      margin: 0;
+      font-family: Fraunces, Georgia, "Palatino Linotype", serif;
+      font-weight: 520;
+      font-size: clamp(2.7rem, 7vw, 5.6rem);
+      letter-spacing: -0.035em;
+      line-height: 0.92;
+      text-shadow: 0 10px 40px rgba(4, 10, 18, 0.35);
+    }
+
+    .sub {
+      margin: 0.85rem 0 0;
+      max-width: 22rem;
+      font-family: Fraunces, Georgia, serif;
+      font-weight: 520;
+      font-size: clamp(1.15rem, 2.4vw, 1.55rem);
+      font-variation-settings: "opsz" 72;
+      color: var(--muted);
+    }
+
+    #dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.85rem;
+      padding: 2.5rem 1.2rem clamp(1.2rem, 4vh, 2.2rem);
+      text-align: center;
+      pointer-events: none;
+      background: linear-gradient(to top, rgba(6, 14, 24, 0.62), rgba(6, 14, 24, 0));
+    }
+
+    #wish {
+      min-height: 1.4em;
+      margin: 0;
+      max-width: 36rem;
+      font-family: Fraunces, Georgia, serif;
+      font-size: clamp(1rem, 2.2vw, 1.25rem);
+      color: var(--ink);
+      text-shadow: 0 6px 24px rgba(4, 10, 18, 0.45);
+    }
+
+    #wish.flash {
+      animation: rise 0.7s ease;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    .hint {
+      margin: 0;
+      font-size: 0.82rem;
+      letter-spacing: 0.01em;
+      color: var(--dim);
+    }
+
+    button {
+      pointer-events: auto;
+      border: 1px solid rgba(246, 241, 231, 0.35);
+      background: rgba(8, 16, 28, 0.35);
+      color: var(--ink);
+      font: 500 0.92rem Outfit, sans-serif;
+      letter-spacing: 0.04em;
+      padding: 0.72rem 1.15rem;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: background 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+    }
+
+    button:hover {
+      background: rgba(246, 241, 231, 0.14);
+      border-color: rgba(246, 241, 231, 0.7);
+      transform: translateY(-1px);
+    }
+
+    button:focus-visible {
+      outline: 2px solid #ffe1a3;
+      outline-offset: 3px;
+    }
+
+    @media (max-width: 700px) {
+      .hint { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #copy, button { transition: none; }
+      #wish.flash { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="copy">
+    <p class="kicker" id="kicker">December</p>
+    <h1 id="title">Drevo še spi</h1>
+    <p class="sub" id="sub">Dotakni se zvezde, da se noč prižge.</p>
+  </div>
+  <div id="dock">
+    <p id="wish"></p>
+    <button type="button" id="light">Prižgi lučke</button>
+    <p class="hint">Povleci, da se sprehodiš okoli drevesa · klikni zvezdo ali darilo</p>
+  </div>
+  <div id="vignette"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+  <script>
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x6f8da6, 16, 36);
+
+    const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 80);
+    const target = new THREE.Vector3(0, 2.05, 0);
+    let yaw = 0.55;
+    let pitch = 0.32;
+    let radius = 11.2;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    document.body.prepend(renderer.domElement);
+
+    const sky = document.createElement("canvas");
+    sky.width = 4;
+    sky.height = 512;
+    const skyCtx = sky.getContext("2d");
+    const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 512);
+    skyGrad.addColorStop(0, "#07131f");
+    skyGrad.addColorStop(0.5, "#16344c");
+    skyGrad.addColorStop(0.8, "#3e627f");
+    skyGrad.addColorStop(1, "#6f8da6");
+    skyCtx.fillStyle = skyGrad;
+    skyCtx.fillRect(0, 0, 4, 512);
+    const skyTex = new THREE.CanvasTexture(sky);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    scene.background = skyTex;
+
+    scene.add(new THREE.HemisphereLight(0xe7f1fb, 0x9aafc2, 0.95));
+    const moonLight = new THREE.DirectionalLight(0xf2f7ff, 1.25);
+    moonLight.position.set(-9, 14, 7);
+    scene.add(moonLight);
+
+    const glow = new THREE.PointLight(0xffc27a, 0, 10, 1.6);
+    glow.position.set(0, 3.2, 0.4);
+    scene.add(glow);
+
+    const moon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 32, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfff4d4 })
+    );
+    moon.position.set(-7.2, 8.4, -12);
+    scene.add(moon);
+    const moonHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(1.15, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfff1cc, transparent: true, opacity: 0.18, depthWrite: false })
+    );
+    moonHalo.position.copy(moon.position);
+    scene.add(moonHalo);
+
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(22, 72),
+      new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 1, metalness: 0 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const shade = new THREE.Mesh(
+      new THREE.CircleGeometry(2.15, 40),
+      new THREE.MeshBasicMaterial({ color: 0x7d93a8, transparent: true, opacity: 0.28, depthWrite: false })
+    );
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.y = 0.012;
+    scene.add(shade);
+
+    const snowCap = new THREE.Mesh(
+      new THREE.SphereGeometry(1.15, 28, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 1 })
+    );
+    snowCap.scale.set(1.35, 0.16, 1.35);
+    snowCap.position.y = 0.05;
+    scene.add(snowCap);
+
+    function scatterStones() {
+      const mat = new THREE.MeshStandardMaterial({ color: 0xe7eef5, roughness: 0.92 });
+      for (let i = 0; i < 7; i++) {
+        const stone = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22 + Math.random() * 0.28, 0), mat);
+        const a = Math.random() * Math.PI * 2;
+        const d = 2.4 + Math.random() * 4.5;
+        stone.position.set(Math.cos(a) * d, 0.06, Math.sin(a) * d);
+        stone.scale.y = 0.45;
+        stone.rotation.set(Math.random(), Math.random(), Math.random());
+        scene.add(stone);
+      }
+    }
+    scatterStones();
+
+    const layers = [
+      { base: 0.78, h: 1.52, r: 1.78 },
+      { base: 1.72, h: 1.36, r: 1.34 },
+      { base: 2.55, h: 1.16, r: 0.96 },
+      { base: 3.28, h: 0.96, r: 0.58 }
+    ];
+
+    const foliage = [
+      new THREE.MeshStandardMaterial({ color: 0x1a6240, roughness: 0.86 }),
+      new THREE.MeshStandardMaterial({ color: 0x134c34, roughness: 0.9 })
+    ];
+    const tree = new THREE.Group();
+
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.22, 1.05, 8),
+      new THREE.MeshStandardMaterial({ color: 0x6a4326, roughness: 0.92 })
+    );
+    trunk.position.y = 0.5;
+    tree.add(trunk);
+
+    layers.forEach((layer, index) => {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(layer.r, layer.h, 9), foliage[index % 2]);
+      cone.position.y = layer.base + layer.h / 2;
+      tree.add(cone);
+
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(layer.r * 0.22, 14, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf5f9fd, roughness: 1 })
+      );
+      cap.scale.set(1, 0.35, 1);
+      cap.position.y = layer.base + 0.05;
+      tree.add(cap);
+    });
+
+    function treeRadiusAt(y) {
+      let rad = 0;
+      for (const layer of layers) {
+        if (y < layer.base || y > layer.base + layer.h) continue;
+        const f = (y - layer.base) / layer.h;
+        rad = Math.max(rad, layer.r * (1 - f));
+      }
+      return rad;
+    }
+
+    function starGeometry() {
+      const shape = new THREE.Shape();
+      const spikes = 5;
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? 0.36 : 0.15;
+        const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r;
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+      }
+      shape.closePath();
+      return new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false });
+    }
+
+    const starMat = new THREE.MeshStandardMaterial({
+      color: 0xffe7ad,
+      emissive: 0xffb703,
+      emissiveIntensity: 0.7,
+      metalness: 0.35,
+      roughness: 0.32
+    });
+    const star = new THREE.Group();
+    star.userData.kind = "star";
+    const starMeshA = new THREE.Mesh(starGeometry(), starMat);
+    starMeshA.position.z = -0.04;
+    const starMeshB = starMeshA.clone();
+    starMeshB.rotation.y = Math.PI / 2;
+    star.add(starMeshA, starMeshB);
+    star.position.y = 4.42;
+    tree.add(star);
+
+    const palette = [0xffd7a1, 0xff5d5d, 0xfff6d8, 0x8fd0ff, 0xff8fb2];
+    const bulbs = [];
+    const clickables = [star];
+
+    function addBulb(position, size, color, delay) {
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0,
+        roughness: 0.28,
+        metalness: 0.08
+      });
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 16, 16), mat);
+      mesh.position.copy(position);
+      tree.add(mesh);
+      bulbs.push({ mesh, delay, phase: Math.random() * Math.PI * 2, level: 0 });
+    }
+
+    layers.forEach((layer, layerIndex) => {
+      const count = 8 - layerIndex;
+      for (let i = 0; i < count; i++) {
+        const f = 0.2 + (i % 3) * 0.18;
+        const a = (i / count) * Math.PI * 2 + layerIndex * 0.7;
+        const rad = layer.r * (1 - f) * 1.02;
+        const y = layer.base + f * layer.h;
+        addBulb(
+          new THREE.Vector3(Math.cos(a) * rad, y, Math.sin(a) * rad),
+          0.075 + (i % 2) * 0.02,
+          palette[(i + layerIndex) % palette.length],
+          (1 - (y - 0.8) / 3.5) * 1.35
+        );
+      }
+    });
+
+    for (let i = 0; i < 64; i++) {
+      const t = i / 63;
+      const y = 1.02 + t * 3.15;
+      const rad = treeRadiusAt(y);
+      if (rad < 0.05) continue;
+      const a = t * Math.PI * 13.5;
+      addBulb(
+        new THREE.Vector3(Math.cos(a) * rad * 1.04, y, Math.sin(a) * rad * 1.04),
+        0.038,
+        i % 2 ? 0xffe3b0 : 0xfffaf0,
+        (1 - t) * 1.35
+      );
+    }
+
+    scene.add(tree);
+
+    function makeGift(color, ribbon, x, z, rot, message) {
+      const gift = new THREE.Group();
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.48, 0.62),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.62 })
+      );
+      box.position.y = 0.24;
+      const bandMat = new THREE.MeshStandardMaterial({ color: ribbon, roughness: 0.45, metalness: 0.05 });
+      const bandX = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.5, 0.12), bandMat);
+      const bandZ = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.64), bandMat);
+      bandX.position.y = 0.24;
+      bandZ.position.y = 0.24;
+      const bow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), bandMat);
+      bow.position.y = 0.52;
+      bow.scale.set(1.4, 0.7, 1);
+      gift.add(box, bandX, bandZ, bow);
+      gift.position.set(x, 0, z);
+      gift.rotation.y = rot;
+      gift.userData.kind = "gift";
+      gift.userData.message = message;
+      gift.userData.baseY = 0;
+      scene.add(gift);
+      clickables.push(gift);
+      return gift;
+    }
+
+    const gifts = [
+      makeGift(0x9e2b32, 0xf3e6cf, -1.35, 1.25, 0.4, "Naj ti kdo reče, naj ostaneš še malo."),
+      makeGift(0x1d6b4a, 0xf6e7a8, 1.45, 1.05, -0.5, "Naj bo pot domov kratka in osvetljena."),
+      makeGift(0xf4efe4, 0xb23a3a, 0.15, 1.7, 0.15, "2027 naj ti prinese en večer, ko ti ni treba nikamor.")
+    ];
+
+    const pines = new THREE.Group();
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0x10281f, roughness: 1 });
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.2;
+      const d = 9.5 + (i % 3) * 1.4;
+      const h = 2.4 + (i % 4) * 0.7;
+      const pine = new THREE.Mesh(new THREE.ConeGeometry(0.7 + (i % 3) * 0.15, h, 6), pineMat);
+      pine.position.set(Math.cos(a) * d, h / 2 - 0.15, Math.sin(a) * d);
+      pines.add(pine);
+    }
+    scene.add(pines);
+
+    const snowCount = 1600;
+    const snowPositions = new Float32Array(snowCount * 3);
+    const snowSpeed = new Float32Array(snowCount);
+    for (let i = 0; i < snowCount; i++) {
+      snowPositions[i * 3] = (Math.random() - 0.5) * 28;
+      snowPositions[i * 3 + 1] = Math.random() * 14;
+      snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 28;
+      snowSpeed[i] = 0.35 + Math.random() * 1.15;
+    }
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPositions, 3));
+    const flake = document.createElement("canvas");
+    flake.width = flake.height = 64;
+    const fg = flake.getContext("2d");
+    const fgGrad = fg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fgGrad.addColorStop(0, "rgba(255,255,255,1)");
+    fgGrad.addColorStop(0.35, "rgba(255,255,255,0.75)");
+    fgGrad.addColorStop(1, "rgba(255,255,255,0)");
+    fg.fillStyle = fgGrad;
+    fg.fillRect(0, 0, 64, 64);
+    const snow = new THREE.Points(
+      snowGeo,
+      new THREE.PointsMaterial({
+        map: new THREE.CanvasTexture(flake),
+        color: 0xffffff,
+        size: 0.16,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.9
+      })
+    );
+    scene.add(snow);
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let dragging = false;
+    let moved = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let wind = 0;
+    let wantLit = false;
+    let changedAt = performance.now();
+    const maxDelay = 1.35;
+
+    const copyEl = document.getElementById("copy");
+    const kickerEl = document.getElementById("kicker");
+    const titleEl = document.getElementById("title");
+    const subEl = document.getElementById("sub");
+    const wishEl = document.getElementById("wish");
+    const lightBtn = document.getElementById("light");
+
+    const asleep = {
+      kicker: "December",
+      title: "Drevo še spi",
+      sub: "Dotakni se zvezde, da se noč prižge."
+    };
+    const awake = {
+      kicker: "Voščilnica",
+      title: "Vesel božič",
+      sub: "in srečno novo leto"
+    };
+
+    function setCopy(next) {
+      copyEl.classList.add("swap");
+      window.setTimeout(() => {
+        kickerEl.textContent = next.kicker;
+        titleEl.textContent = next.title;
+        subEl.textContent = next.sub;
+        copyEl.classList.remove("swap");
+      }, reducedMotion ? 0 : 280);
+    }
+
+    function showWish(message) {
+      wishEl.textContent = message;
+      wishEl.classList.remove("flash");
+      void wishEl.offsetWidth;
+      wishEl.classList.add("flash");
+    }
+
+    function setLit(next) {
+      if (wantLit === next) return;
+      wantLit = next;
+      changedAt = performance.now();
+      lightBtn.textContent = wantLit ? "Ugasni lučke" : "Prižgi lučke";
+      setCopy(wantLit ? awake : asleep);
+      if (!wantLit) wishEl.textContent = "";
+    }
+
+    lightBtn.addEventListener("click", () => setLit(!wantLit));
+
+    function placeCamera() {
+      const wide = innerWidth > 800;
+      target.x = wide ? 0.95 : 0.1;
+      const cp = Math.cos(pitch);
+      camera.position.set(
+        target.x + Math.sin(yaw) * cp * radius,
+        target.y + Math.sin(pitch) * radius,
+        target.z + Math.cos(yaw) * cp * radius
+      );
+      camera.lookAt(target);
+    }
+
+    function pick(clientX, clientY) {
+      pointer.x = (clientX / innerWidth) * 2 - 1;
+      pointer.y = -(clientY / innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickables, true);
+      if (!hits.length) return null;
+      let obj = hits[0].object;
+      while (obj && !obj.userData.kind) obj = obj.parent;
+      return obj;
+    }
+
+    renderer.domElement.addEventListener("pointerdown", (event) => {
+      dragging = true;
+      moved = 0;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      renderer.domElement.setPointerCapture(event.pointerId);
+    });
+
+    renderer.domElement.addEventListener("pointermove", (event) => {
+      wind += ((event.clientX / innerWidth) * 2 - 1 - wind) * 0.04;
+      const hit = pick(event.clientX, event.clientY);
+      document.body.style.cursor = hit ? "pointer" : dragging ? "grabbing" : "grab";
+      if (!dragging) return;
+      const dx = event.clientX - lastX;
+      const dy = event.clientY - lastY;
+      moved += Math.abs(dx) + Math.abs(dy);
+      yaw -= dx * 0.005;
+      pitch = Math.max(0.12, Math.min(0.95, pitch + dy * 0.003));
+      lastX = event.clientX;
+      lastY = event.clientY;
+    });
+
+    renderer.domElement.addEventListener("pointerup", (event) => {
+      dragging = false;
+      document.body.style.cursor = "grab";
+      if (moved > 6) return;
+      const hit = pick(event.clientX, event.clientY);
+      if (!hit) return;
+      if (hit.userData.kind === "star") setLit(!wantLit);
+      if (hit.userData.kind === "gift") {
+        if (!wantLit) setLit(true);
+        showWish(hit.userData.message);
+        hit.userData.bump = 1;
+      }
+    });
+
+    renderer.domElement.addEventListener("pointerleave", () => {
+      dragging = false;
+    });
+
+    renderer.domElement.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      radius = Math.max(7.2, Math.min(16, radius + event.deltaY * 0.004));
+    }, { passive: false });
+
+    document.body.style.cursor = "grab";
+
+    window.addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    let last = performance.now();
+
+    function frame(now) {
+      const dt = Math.min(0.033, (now - last) / 1000);
+      last = now;
+      const t = now / 1000;
+
+      if (!dragging && !reducedMotion) yaw += dt * 0.12;
+
+      const age = (now - changedAt) / 1000;
+      let litAmount = 0;
+      for (const bulb of bulbs) {
+        const gate = wantLit ? bulb.delay : (maxDelay - bulb.delay) * 0.45;
+        const dest = (wantLit ? age > bulb.delay : age > gate) ? (wantLit ? 1 : 0) : bulb.level;
+        bulb.level += (dest - bulb.level) * (1 - Math.exp(-dt * 6));
+        const twinkle = 0.72 + Math.sin(t * 2.4 + bulb.phase) * 0.28;
+        bulb.mesh.material.emissiveIntensity = bulb.level * twinkle * 1.7;
+        litAmount += bulb.level;
+      }
+      litAmount /= bulbs.length;
+      glow.intensity = litAmount * 8.5;
+      starMat.emissiveIntensity = 0.45 + litAmount * 1.1 + Math.sin(t * 2.2) * 0.18;
+      const starScale = 1 + Math.sin(t * 2) * 0.04 + litAmount * 0.08;
+      star.scale.setScalar(starScale);
+      star.rotation.y = t * 0.35;
+
+      for (const gift of gifts) {
+        const bump = gift.userData.bump || 0;
+        gift.userData.bump = bump * Math.exp(-dt * 3);
+        gift.position.y = Math.sin(Math.min(1, bump) * Math.PI) * 0.18;
+      }
+
+      const pos = snowGeo.attributes.position;
+      for (let i = 0; i < snowCount; i++) {
+        let y = pos.getY(i) - snowSpeed[i] * dt * (reducedMotion ? 0.35 : 1);
+        let x = pos.getX(i) + (wind * 0.35 + Math.sin(t * 0.4 + i) * 0.05) * dt;
+        let z = pos.getZ(i);
+        if (y < 0) {
+          y = 12 + Math.random() * 2;
+          x = (Math.random() - 0.5) * 28;
+          z = (Math.random() - 0.5) * 28;
+        }
+        if (x > 14) x = -14;
+        if (x < -14) x = 14;
+        pos.setXYZ(i, x, y, z);
+      }
+      pos.needsUpdate = true;
+
+      placeCamera();
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+
+    placeCamera();
+    window.__cardOk = bulbs.length;
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
